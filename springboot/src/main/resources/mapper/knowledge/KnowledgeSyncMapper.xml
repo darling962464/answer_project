@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fast.knowledge.mapper.KnowledgeSyncMapper">
+
+    <!--统计知识语料指纹: 五个标量, 别名与 FastAPI 语料指纹的键逐一对应-->
+    <!--日期格式与 Python 统一日期格式 yyyy-MM-dd HH:mm:ss 一致, 空值转空串/0, 避免两边指纹格式不一致-->
+    <!--文档块只统计 parse_status=2(解析成功)的块, 与知识语料加载 SQL 的口径一致-->
+    <select id="selectCorpusStats" resultType="java.util.LinkedHashMap">
+        select
+            (select count(*) from knowledge_faq) as faqCount,
+            (select ifnull(date_format(max(f.update_time), '%Y-%m-%d %H:%i:%s'), '')
+             from knowledge_faq f) as faqMaxUpdateTime,
+            (select count(*)
+             from knowledge_document_chunk k
+             join knowledge_document d on d.doc_id = k.doc_id
+             where d.parse_status = 2) as chunkCount,
+            (select ifnull(date_format(max(k.update_time), '%Y-%m-%d %H:%i:%s'), '')
+             from knowledge_document_chunk k
+             join knowledge_document d on d.doc_id = k.doc_id
+             where d.parse_status = 2) as chunkMaxUpdateTime,
+            (select ifnull(max(k.chunk_id), 0)
+             from knowledge_document_chunk k
+             join knowledge_document d on d.doc_id = k.doc_id
+             where d.parse_status = 2) as maxChunkId
+    </select>
+
+</mapper>

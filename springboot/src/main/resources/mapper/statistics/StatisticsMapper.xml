@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fast.statistics.mapper.StatisticsMapper">
+
+    <!--会话总量: 总数为全表计数, 今日新增按创建时间取当天零点起-->
+    <select id="selectSessionStats" resultType="com.fast.statistics.domain.DashboardStats">
+        select
+            (select count(*) from chat_session) as sessionTotal,
+            (select count(*) from chat_session where create_time &gt;= curdate()) as todaySessionCount
+    </select>
+
+    <!--AI 消息统计: 仅统计 AI 回复, 除零时 MySQL 返回 NULL, 用 ifnull 兜底为 0-->
+    <select id="selectAiMessageStats" resultType="com.fast.statistics.domain.DashboardStats">
+        select
+            count(*) as aiMessageCount,
+            ifnull(round(sum(ifnull(hit, 0)) / count(*), 4), 0) as resolveRate,
+            ifnull(round(sum(ifnull(fallback, 0)) / count(*), 4), 0) as fallbackRate
+        from chat_message
+        where role = 'assistant'
+    </select>
+
+    <!--近 7 日会话趋势: 从今天往前 6 天(共 7 天)按日期分组, 无数据的日期由 Java 端补 0-->
+    <select id="selectSessionTrend" resultType="com.fast.statistics.domain.TrendItem">
+        select
+            date_format(create_time, '%Y-%m-%d') as `date`,
+            count(*) as sessionCount
+        from chat_session
+        where create_time &gt;= date_sub(curdate(), interval 6 day)
+        group by `date`
+    </select>
+
+    <!--近 7 日消息趋势: 口径同会话趋势-->
+    <select id="selectMessageTrend" resultType="com.fast.statistics.domain.TrendItem">
+        select
+            date_format(create_time, '%Y-%m-%d') as `date`,
+            count(*) as messageCount
+        from chat_message
+        where create_time &gt;= date_sub(curdate(), interval 6 day)
+        group by `date`
+    </select>
+
+    <!--意图分布: 意图信息只写在 AI 回复消息上, 过滤空意图, 按数量降序-->
+    <select id="selectIntentDistribution" resultType="com.fast.statistics.domain.NameValue">
+        select
+            intent_name as name,
+            count(*) as value
+        from chat_message
+        where role = 'assistant' and intent_name is not null and intent_name != ''
+        group by intent_name
+        order by value desc
+    </select>
+
+    <!--知识库概览: 异常数 = 解析失败文档数(parse_status=3) + 同步失败记录数(sync_status=2)-->
+    <select id="selectKnowledgeOverview" resultType="com.fast.statistics.domain.KnowledgeOverview">
+        select
+            (select count(*) from knowledge_document) as docCount,
+            (select count(*) from knowledge_faq) as faqCount,
+            (select count(*) from knowledge_document_chunk) as chunkCount,
+            (select count(*) from knowledge_document where parse_status = 3)
+                + (select count(*) from knowledge_sync where sync_status = 2) as abnormalCount
+    </select>
+
+</mapper>
